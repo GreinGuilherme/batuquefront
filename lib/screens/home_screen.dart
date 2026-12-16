@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/entidades_provider.dart';
 import '../providers/pontos_provider.dart';
 import '../providers/playlists_provider.dart';
 import '../providers/giras_provider.dart';
+import '../providers/calendario_provider.dart';
 import '../services/stomp_service.dart';
 import '../widgets/audio_player_bottom_bar.dart';
 import 'entidades_screen.dart';
@@ -24,7 +26,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
-  bool _isMenuExtended = false;
   late final PageController _pageController;
 
   @override
@@ -39,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
           pontosProvider: context.read<PontosProvider>(),
           playlistsProvider: context.read<PlaylistsProvider>(),
           girasProvider: context.read<GirasProvider>(),
+          calendarioProvider: context.read<CalendarioProvider>(),
           token: auth.token,
         );
       }
@@ -74,12 +76,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       const CircleAvatar(
                         radius: 30,
                         backgroundColor: Color(0xFFFFD700),
-                        child: Icon(Icons.person, size: 36, color: Colors.black87),
+                        child: Icon(
+                          Icons.person,
+                          size: 36,
+                          color: Colors.black87,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        auth.isLoggedIn 
-                            ? (auth.userName ?? auth.userEmail?.split('@').first ?? 'Usuário') 
+                        auth.isLoggedIn
+                            ? (auth.userName ?? 'Usuário')
                             : 'Visitante',
                         style: const TextStyle(
                           color: Colors.white,
@@ -106,7 +112,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (auth.isLoggedIn) {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const ProfileScreen(),
+                        ),
                       );
                     } else {
                       Navigator.push(
@@ -138,21 +146,29 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context) {
             return Consumer<AuthProvider>(
               builder: (context, auth, _) {
-                final displayName = auth.isLoggedIn 
-                    ? (auth.userName ?? auth.userEmail?.split('@').first ?? 'Usuário')
+                final displayName = auth.isLoggedIn
+                    ? (auth.userName ?? 'Usuário')
                     : 'Menu';
-                    
+
                 return InkWell(
                   onTap: () {
                     Scaffold.of(context).openDrawer();
                   },
                   borderRadius: BorderRadius.circular(20),
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 8.0, top: 4.0, bottom: 4.0),
+                    padding: const EdgeInsets.only(
+                      left: 8.0,
+                      top: 4.0,
+                      bottom: 4.0,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.menu, size: 24, color: Color(0xFFFFD700)),
+                        const Icon(
+                          Icons.menu,
+                          size: 24,
+                          color: Color(0xFFFFD700),
+                        ),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
@@ -171,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             );
-          }
+          },
         ),
         title: Row(
           mainAxisSize: MainAxisSize.min,
@@ -195,79 +211,55 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Row(
+      body: PageView(
+        controller: _pageController,
+        onPageChanged: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
         children: [
-          Material(
-            color: Theme.of(context).navigationRailTheme.backgroundColor ?? Theme.of(context).colorScheme.surface,
-            child: Column(
-              children: [
-                Expanded(
-                  child: NavigationRail(
-                    extended: _isMenuExtended,
-                    selectedIndex: _currentIndex,
-                    groupAlignment: -1.0,
-                    onDestinationSelected: (index) {
-                      setState(() {
-                        _currentIndex = index;
-                      });
-                      _pageController.animateToPage(
-                        index,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
-                      );
-                    },
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(Icons.person_outline_rounded, size: 20),
-                        selectedIcon: Icon(Icons.person_rounded, size: 20),
-                        label: Text('Entidades'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.music_note_outlined, size: 20),
-                        selectedIcon: Icon(Icons.music_note_rounded, size: 20),
-                        label: Text('Pontos'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.queue_music_outlined, size: 20),
-                        selectedIcon: Icon(Icons.queue_music_rounded, size: 20),
-                        label: Text('Playlists'),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16.0, top: 8.0),
-                  child: IconButton(
-                    icon: Icon(_isMenuExtended ? Icons.chevron_left : Icons.chevron_right),
-                    onPressed: () {
-                      setState(() {
-                        _isMenuExtended = !_isMenuExtended;
-                      });
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const VerticalDivider(thickness: 1, width: 1),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
-              children: [
-                const EntidadesScreen(),
-                const PontosScreen(),
-                PlaylistsScreen(parentPageController: _pageController),
-              ],
-            ),
+          const EntidadesScreen(),
+          const PontosScreen(),
+          PlaylistsScreen(parentPageController: _pageController),
+        ],
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AudioPlayerBottomBar(useBottomInset: false),
+          BottomNavigationBar(
+            currentIndex: _currentIndex,
+            onTap: (index) {
+              setState(() {
+                _currentIndex = index;
+              });
+              _pageController.animateToPage(
+                index,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+              );
+            },
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.person_outline_rounded),
+                activeIcon: Icon(Icons.person_rounded),
+                label: 'Entidades',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.music_note_outlined),
+                activeIcon: Icon(Icons.music_note_rounded),
+                label: 'Pontos',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.queue_music_outlined),
+                activeIcon: Icon(Icons.queue_music_rounded),
+                label: 'Playlists',
+              ),
+            ],
           ),
         ],
       ),
-      bottomNavigationBar: const AudioPlayerBottomBar(useBottomInset: false),
     );
   }
 }
