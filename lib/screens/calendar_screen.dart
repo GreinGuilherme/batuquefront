@@ -53,12 +53,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     _carregarEventos();
   }
 
-  void _mostrarDialogCadastrarEvento() {
-    final nomeController = TextEditingController();
-    final descricaoController = TextEditingController();
-    DateTime dataSelecionada = _mesAtual;
-    String tipoSelecionado = 'GIRA';
-    bool recorrente = false;
+  void _mostrarDialogCadastrarEvento([CalendarioResponse? eventoEdicao]) {
+    final nomeController = TextEditingController(text: eventoEdicao?.nomeEvento ?? '');
+    final descricaoController = TextEditingController(text: eventoEdicao?.descricao ?? '');
+    DateTime dataSelecionada = eventoEdicao?.dataEvento ?? _mesAtual;
+    String tipoSelecionado = eventoEdicao?.tipoEventoCalendario ?? 'AVISO';
+    bool recorrente = eventoEdicao?.eventoRecorrenteAnual ?? false;
 
     final formKey = GlobalKey<FormState>();
 
@@ -68,7 +68,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
             return AlertDialog(
-              title: const Text('Novo Evento'),
+              title: Text(eventoEdicao == null ? 'Novo Evento' : 'Editar Evento'),
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -80,8 +80,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Nome do Evento',
                         ),
-                        validator: (v) =>
-                            v == null || v.isEmpty ? 'Campo obrigatório' : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'O nome do evento é obrigatório';
+                          }
+                          if (v.length > 100) {
+                            return 'Máximo de 100 caracteres';
+                          }
+                          return null;
+                        },
                       ),
                       TextFormField(
                         controller: descricaoController,
@@ -118,7 +125,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Tipo de Evento',
                         ),
-                        items: ['ENSAIO', 'GIRA', 'FESTA', 'REUNIAO', 'OUTRO']
+                        validator: (v) => v == null || v.isEmpty ? 'O tipo de evento é obrigatório' : null,
+                        items: ['AVISO', 'ANIVERSARIO', 'EVENTO']
                             .map(
                               (t) => DropdownMenuItem(value: t, child: Text(t)),
                             )
@@ -139,6 +147,68 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
               ),
               actions: [
+                if (eventoEdicao != null)
+                  TextButton(
+                    onPressed: () async {
+                      if (eventoEdicao.id == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Não é possível excluir: ID do evento não encontrado.')),
+                        );
+                        return;
+                      }
+
+                      final confirmar = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Excluir Evento'),
+                          content: const Text('Tem certeza que deseja excluir este evento?'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancelar'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text(
+                                'Excluir',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirmar == true && mounted) {
+                        final token = context.read<AuthProvider>().token;
+                        if (token == null) return;
+                        
+                        final provedor = context.read<CalendarioProvider>();
+                        final sucesso = await provedor.deletarEvento(token, eventoEdicao.id!);
+                        
+                        if (mounted) {
+                          if (sucesso) {
+                            Navigator.pop(context); // Fechar o dialog de edição
+                            setState(() {
+                              _eventoSelecionado = null; // Limpar a seleção na tela principal
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Evento excluído com sucesso!')),
+                            );
+                            _carregarEventos();
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(provedor.error ?? 'Erro ao excluir evento'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      }
+                    },
+                    style: TextButton.styleFrom(foregroundColor: Colors.red),
+                    child: const Text('Excluir'),
+                  ),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Cancelar'),
@@ -166,17 +236,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       );
 
                       final provedor = context.read<CalendarioProvider>();
-                      final sucesso = await provedor.cadastrarEvento(
-                        token,
-                        request,
-                      );
+                      bool sucesso = false;
+                      
+                      if (eventoEdicao != null && eventoEdicao.id != null) {
+                        sucesso = await provedor.atualizarEvento(
+                          token,
+                          eventoEdicao.id!,
+                          request,
+                        );
+                      } else {
+                        sucesso = await provedor.cadastrarEvento(
+                          token,
+                          request,
+                        );
+                      }
 
                       if (mounted) {
                         if (sucesso) {
                           Navigator.pop(context);
+                          setState(() {
+                            _eventoSelecionado = null; // Atualizar a tela
+                          });
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Evento cadastrado com sucesso!'),
+                            SnackBar(
+                              content: Text(eventoEdicao != null ? 'Evento atualizado com sucesso!' : 'Evento cadastrado com sucesso!'),
                             ),
                           );
                           _carregarEventos();
@@ -184,7 +267,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                provedor.error ?? 'Erro ao cadastrar evento',
+                                provedor.error ?? 'Erro ao salvar evento',
                               ),
                               backgroundColor: Colors.red,
                             ),
@@ -496,12 +579,37 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _eventoSelecionado!.nomeEvento,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _eventoSelecionado!.nomeEvento,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        Consumer<AuthProvider>(
+                          builder: (context, auth, _) {
+                            if (auth.userRole == 'ADM') {
+                              return IconButton(
+                                icon: const Icon(Icons.edit),
+                                onPressed: () => _mostrarDialogCadastrarEvento(_eventoSelecionado),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            setState(() {
+                              _eventoSelecionado = null;
+                            });
+                          },
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Text(

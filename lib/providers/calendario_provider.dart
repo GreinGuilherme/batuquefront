@@ -90,6 +90,66 @@ class CalendarioProvider with ChangeNotifier {
     }
   }
 
+  Future<bool> atualizarEvento(String token, int id, CalendarioRequest request) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final response = await http.put(
+        Uri.parse('$baseUrl/atualizar/$id'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(request.toJson()),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        return true;
+      } else {
+        _error = 'Erro ao atualizar evento: ${response.statusCode} - ${response.body}';
+        return false;
+      }
+    } catch (e) {
+      _error = 'Erro de conexão: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deletarEvento(String token, int id) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final response = await http.delete(
+        Uri.parse('$baseUrl/deletar/$id'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        _eventos.removeWhere((e) => e.id == id);
+        return true;
+      } else {
+        _error = 'Erro ao deletar evento: ${response.statusCode} - ${response.body}';
+        return false;
+      }
+    } catch (e) {
+      _error = 'Erro de conexão: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   void sincronizar(SyncEvent event) {
     if (event.dados == null) return;
 

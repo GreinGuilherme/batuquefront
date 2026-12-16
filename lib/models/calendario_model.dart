@@ -28,6 +28,7 @@ class CalendarioRequest {
 }
 
 class CalendarioResponse {
+  int? id;
   String nomeEvento;
   String? descricao;
   DateTime dataEvento;
@@ -35,6 +36,7 @@ class CalendarioResponse {
   bool? eventoRecorrenteAnual;
 
   CalendarioResponse({
+    this.id,
     required this.nomeEvento,
     this.descricao,
     required this.dataEvento,
@@ -44,6 +46,7 @@ class CalendarioResponse {
 
   factory CalendarioResponse.fromJson(Map<String, dynamic> json) {
     return CalendarioResponse(
+      id: json['id'],
       nomeEvento: json['nomeEvento'],
       descricao: json['descricao'],
       dataEvento: DateTime.parse(json['dataEvento']),
