@@ -7,6 +7,7 @@ import 'providers/playlists_provider.dart';
 import 'providers/giras_provider.dart';
 import 'providers/audio_player_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/calendario_provider.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 
@@ -28,6 +29,7 @@ class BatuqueApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => PlaylistsProvider()),
         ChangeNotifierProvider(create: (_) => GirasProvider()),
         ChangeNotifierProvider(create: (_) => AudioPlayerProvider()),
+        ChangeNotifierProvider(create: (_) => CalendarioProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
