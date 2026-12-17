@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/calendario_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/calendario_provider.dart';
+import '../theme/app_theme.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -19,9 +21,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   void initState() {
     super.initState();
+    // Esconder a barra de navegação do Android
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _carregarEventos();
     });
+  }
+
+  @override
+  void dispose() {
+    // Restaurar as barras do Android ao sair
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
   }
 
   void _carregarEventos() {
@@ -59,224 +70,245 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     final formKey = GlobalKey<FormState>();
 
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              title: Text(eventoEdicao == null ? 'Novo Evento' : 'Editar Evento'),
-              content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextFormField(
-                        controller: nomeController,
-                        decoration: const InputDecoration(
-                          labelText: 'Nome do Evento',
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'O nome do evento é obrigatório';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) {
+          return StatefulBuilder(
+            builder: (context, setStateDialog) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: Text(eventoEdicao == null ? 'Novo Evento' : 'Editar Evento'),
+                  leading: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  actions: [
+                    if (eventoEdicao != null)
+                      IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red),
+                        onPressed: () async {
+                          if (eventoEdicao.id == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Não é possível excluir: ID do evento não encontrado.')),
+                            );
+                            return;
                           }
-                          if (v.length > 100) {
-                            return 'Máximo de 100 caracteres';
+
+                          final confirmar = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Excluir Evento'),
+                              content: const Text('Tem certeza que deseja excluir este evento?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Cancelar'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text(
+                                    'Excluir',
+                                    style: TextStyle(color: Colors.red),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirmar == true && mounted) {
+                            final token = context.read<AuthProvider>().token;
+                            if (token == null) return;
+                            
+                            final provedor = context.read<CalendarioProvider>();
+                            final sucesso = await provedor.deletarEvento(token, eventoEdicao.id!);
+                            
+                            if (mounted) {
+                              if (sucesso) {
+                                Navigator.pop(context); // Fechar a tela de edição
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Evento excluído com sucesso!')),
+                                );
+                                _carregarEventos();
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(provedor.error ?? 'Erro ao excluir evento'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
                           }
-                          return null;
                         },
                       ),
-                      TextFormField(
-                        controller: descricaoController,
-                        maxLines: null, // Permite infinitas linhas, quebrando com enter
-                        minLines: 3,
-                        keyboardType: TextInputType.multiline,
-                        decoration: const InputDecoration(
-                          labelText: 'Descrição',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
+                  ],
+                ),
+                body: SafeArea(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Form(
+                      key: formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              'Data: ${DateFormat('dd/MM/yyyy').format(dataSelecionada)}',
+                          TextFormField(
+                            controller: nomeController,
+                            decoration: const InputDecoration(
+                              labelText: 'Nome do Evento',
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) {
+                                return 'O nome do evento é obrigatório';
+                              }
+                              if (v.length > 100) {
+                                return 'Máximo de 100 caracteres';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: descricaoController,
+                            maxLines: null, // Permite infinitas linhas, quebrando com enter
+                            minLines: 3,
+                            keyboardType: TextInputType.multiline,
+                            decoration: const InputDecoration(
+                              labelText: 'Descrição',
                             ),
                           ),
-                          TextButton(
-                            onPressed: () async {
-                              final d = await showDatePicker(
-                                context: context,
-                                initialDate: dataSelecionada,
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2100),
-                              );
-                              if (d != null) {
-                                setStateDialog(() => dataSelecionada = d);
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Data: ${DateFormat('dd/MM/yyyy').format(dataSelecionada)}',
+                                  style: const TextStyle(fontSize: 16),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  final d = await showDatePicker(
+                                    context: context,
+                                    initialDate: dataSelecionada,
+                                    firstDate: DateTime(2000),
+                                    lastDate: DateTime(2100),
+                                  );
+                                  if (d != null) {
+                                    setStateDialog(() => dataSelecionada = d);
+                                  }
+                                },
+                                child: const Text('Alterar'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            value: tipoSelecionado,
+                            decoration: const InputDecoration(
+                              labelText: 'Tipo de Evento',
+                            ),
+                            validator: (v) => v == null || v.isEmpty ? 'O tipo de evento é obrigatório' : null,
+                            items: ['AVISO', 'ANIVERSARIO', 'EVENTO']
+                                .map(
+                                  (t) => DropdownMenuItem(value: t, child: Text(t)),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setStateDialog(() => tipoSelecionado = v);
                               }
                             },
-                            child: const Text('Alterar'),
+                          ),
+                          const SizedBox(height: 16),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Recorrente anualmente?'),
+                            value: recorrente,
+                            activeColor: AppTheme.brightGold,
+                            onChanged: (v) => setStateDialog(() => recorrente = v),
+                          ),
+                          const SizedBox(height: 32),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.brightGold,
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                              ),
+                              onPressed: () async {
+                                if (formKey.currentState!.validate()) {
+                                  final token = context.read<AuthProvider>().token;
+                                  if (token == null) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Usuário não autenticado.'),
+                                      ),
+                                    );
+                                    return;
+                                  }
+
+                                  final request = CalendarioRequest(
+                                    nomeEvento: nomeController.text,
+                                    descricao: descricaoController.text,
+                                    dataEvento: dataSelecionada,
+                                    tipoEventoCalendario: tipoSelecionado,
+                                    eventoRecorrenteAnual: recorrente,
+                                    dataCriacao: DateTime.now(),
+                                  );
+
+                                  final provedor = context.read<CalendarioProvider>();
+                                  bool sucesso = false;
+                                  
+                                  if (eventoEdicao != null && eventoEdicao.id != null) {
+                                    sucesso = await provedor.atualizarEvento(
+                                      token,
+                                      eventoEdicao.id!,
+                                      request,
+                                    );
+                                  } else {
+                                    sucesso = await provedor.cadastrarEvento(
+                                      token,
+                                      request,
+                                    );
+                                  }
+
+                                  if (mounted) {
+                                    if (sucesso) {
+                                      Navigator.pop(context);
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(eventoEdicao != null ? 'Evento atualizado com sucesso!' : 'Evento cadastrado com sucesso!'),
+                                        ),
+                                      );
+                                      _carregarEventos();
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            provedor.error ?? 'Erro ao salvar evento',
+                                          ),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                }
+                              },
+                              child: const Text('Salvar'),
+                            ),
                           ),
                         ],
                       ),
-                      DropdownButtonFormField<String>(
-                        value: tipoSelecionado,
-                        decoration: const InputDecoration(
-                          labelText: 'Tipo de Evento',
-                        ),
-                        validator: (v) => v == null || v.isEmpty ? 'O tipo de evento é obrigatório' : null,
-                        items: ['AVISO', 'ANIVERSARIO', 'EVENTO']
-                            .map(
-                              (t) => DropdownMenuItem(value: t, child: Text(t)),
-                            )
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setStateDialog(() => tipoSelecionado = v);
-                          }
-                        },
-                      ),
-                      SwitchListTile(
-                        title: const Text('Recorrente anualmente?'),
-                        value: recorrente,
-                        onChanged: (v) => setStateDialog(() => recorrente = v),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              actions: [
-                if (eventoEdicao != null)
-                  TextButton(
-                    onPressed: () async {
-                      if (eventoEdicao.id == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Não é possível excluir: ID do evento não encontrado.')),
-                        );
-                        return;
-                      }
-
-                      final confirmar = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Excluir Evento'),
-                          content: const Text('Tem certeza que deseja excluir este evento?'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text('Cancelar'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text(
-                                'Excluir',
-                                style: TextStyle(color: Colors.red),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-
-                      if (confirmar == true && mounted) {
-                        final token = context.read<AuthProvider>().token;
-                        if (token == null) return;
-                        
-                        final provedor = context.read<CalendarioProvider>();
-                        final sucesso = await provedor.deletarEvento(token, eventoEdicao.id!);
-                        
-                        if (mounted) {
-                          if (sucesso) {
-                            Navigator.pop(context); // Fechar o dialog de edição
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Evento excluído com sucesso!')),
-                            );
-                            _carregarEventos();
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(provedor.error ?? 'Erro ao excluir evento'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                          }
-                        }
-                      }
-                    },
-                    style: TextButton.styleFrom(foregroundColor: Colors.red),
-                    child: const Text('Excluir'),
-                  ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancelar'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    if (formKey.currentState!.validate()) {
-                      final token = context.read<AuthProvider>().token;
-                      if (token == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Usuário não autenticado.'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      final request = CalendarioRequest(
-                        nomeEvento: nomeController.text,
-                        descricao: descricaoController.text,
-                        dataEvento: dataSelecionada,
-                        tipoEventoCalendario: tipoSelecionado,
-                        eventoRecorrenteAnual: recorrente,
-                        dataCriacao: DateTime.now(),
-                      );
-
-                      final provedor = context.read<CalendarioProvider>();
-                      bool sucesso = false;
-                      
-                      if (eventoEdicao != null && eventoEdicao.id != null) {
-                        sucesso = await provedor.atualizarEvento(
-                          token,
-                          eventoEdicao.id!,
-                          request,
-                        );
-                      } else {
-                        sucesso = await provedor.cadastrarEvento(
-                          token,
-                          request,
-                        );
-                      }
-
-                      if (mounted) {
-                        if (sucesso) {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(eventoEdicao != null ? 'Evento atualizado com sucesso!' : 'Evento cadastrado com sucesso!'),
-                            ),
-                          );
-                          _carregarEventos();
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                provedor.error ?? 'Erro ao salvar evento',
-                              ),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                        }
-                      }
-                    }
-                  },
-                  child: const Text('Salvar'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -286,84 +318,174 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ? '${tipo[0].toUpperCase()}${tipo.substring(1).toLowerCase()}'
         : tipo;
 
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          titlePadding: const EdgeInsets.only(left: 24, top: 24, right: 16, bottom: 8),
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
-                  tipoFormatado,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ),
-              Consumer<AuthProvider>(
-                builder: (context, auth, _) {
-                  if (auth.userRole == 'ADM') {
-                    return IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: const Icon(Icons.edit, size: 20),
-                      onPressed: () {
-                        Navigator.pop(context); // Fechar dialog de visualização
-                        _mostrarDialogCadastrarEvento(evento); // Abrir edição
-                      },
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: const Icon(Icons.close, size: 20),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Detalhes do Evento'),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(context),
               ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  evento.nomeEvento,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  "Descrição:",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.yellowAccent, width: 1.0),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
-                        ? evento.descricao! 
-                        : "Não há descrição.",
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
-                          ? null 
-                          : Colors.grey,
-                    ),
-                  ),
+              actions: [
+                Consumer<AuthProvider>(
+                  builder: (context, auth, _) {
+                    if (auth.userRole == 'ADM') {
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            onPressed: () {
+                              Navigator.pop(context); // Fechar tela de visualização
+                              _mostrarDialogCadastrarEvento(evento); // Abrir edição
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () async {
+                              if (evento.id == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Não é possível excluir: ID do evento não encontrado.')),
+                                );
+                                return;
+                              }
+
+                              final confirmar = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Excluir Evento'),
+                                  content: const Text('Tem certeza que deseja excluir este evento?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, false),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text(
+                                        'Excluir',
+                                        style: TextStyle(color: Colors.red),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+
+                              if (confirmar == true && mounted) {
+                                final token = context.read<AuthProvider>().token;
+                                if (token == null) return;
+                                
+                                final provedor = context.read<CalendarioProvider>();
+                                final sucesso = await provedor.deletarEvento(token, evento.id!);
+                                
+                                if (mounted) {
+                                  if (sucesso) {
+                                    Navigator.pop(context); // Fechar a tela de detalhes
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Evento excluído com sucesso!')),
+                                    );
+                                    _carregarEventos();
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(provedor.error ?? 'Erro ao excluir evento'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
+                                }
+                              }
+                            },
+                          ),
+                        ],
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
                 ),
               ],
             ),
-          ),
-        );
-      },
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.brightGold.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        tipoFormatado,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark 
+                              ? AppTheme.brightGold 
+                              : AppTheme.spiritualGold,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      evento.nomeEvento,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 32),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        const Icon(Icons.calendar_today, color: Colors.grey),
+                        const SizedBox(width: 12),
+                        Text(
+                          DateFormat('dd \'de\' MMMM \'de\' yyyy', 'pt_BR').format(evento.dataEvento),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                    if (evento.eventoRecorrenteAnual == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16.0),
+                        child: Row(
+                          children: const [
+                            Icon(Icons.repeat, color: Colors.grey),
+                            SizedBox(width: 12),
+                            Text(
+                              'Recorrente Anualmente',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 32),
+                    const Text(
+                      "Descrição",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
+                          ? evento.descricao! 
+                          : "Não há descrição para este evento.",
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.5,
+                        color: (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
+                            ? null 
+                            : Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
