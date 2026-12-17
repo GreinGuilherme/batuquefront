@@ -38,6 +38,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
       );
 
@@ -70,6 +71,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
         body: jsonEncode(request.toJson()),
       );
@@ -101,6 +103,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
         body: jsonEncode(request.toJson()),
       );
@@ -131,6 +134,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
       );
 
@@ -151,32 +155,38 @@ class CalendarioProvider with ChangeNotifier {
   }
 
   void sincronizar(SyncEvent event) {
-    if (event.dados == null) return;
+    if (kDebugMode) {
+      debugPrint('🔄 [CalendarioProvider.sincronizar] Ação: "${event.acao}", Dados: ${event.dados}');
+    }
 
-    final CalendarioResponse calendario = CalendarioResponse.fromJson(
-      event.dados!,
-    );
-
-    if (event.acao == 'CREATED') {
-      _eventos.add(calendario);
-      notifyListeners();
-    } else if (event.acao == 'UPDATE') {
-      final index = _eventos.indexWhere(
-        (e) =>
-            e.nomeEvento == calendario.nomeEvento &&
-            e.dataEvento == calendario.dataEvento,
-      );
-      if (index != -1) {
-        _eventos[index] = calendario;
+    if (event.acao == 'CREATE') {
+      if (event.dados is Map<String, dynamic>) {
+        final calendario = CalendarioResponse.fromJson(event.dados as Map<String, dynamic>);
+        final index = _eventos.indexWhere((e) => e.id == calendario.id);
+        if (index == -1) {
+          _eventos.add(calendario);
+        } else {
+          _eventos[index] = calendario;
+        }
         notifyListeners();
       }
-    } else if (event.acao == 'DELETED') {
-      _eventos.removeWhere(
-        (e) =>
-            e.nomeEvento == calendario.nomeEvento &&
-            e.dataEvento == calendario.dataEvento,
-      );
-      notifyListeners();
+    } else if (event.acao == 'UPDATE') {
+      if (event.dados is Map<String, dynamic>) {
+        final calendario = CalendarioResponse.fromJson(event.dados as Map<String, dynamic>);
+        final index = _eventos.indexWhere((e) => e.id == calendario.id);
+        if (index != -1) {
+          _eventos[index] = calendario;
+        } else {
+          _eventos.add(calendario);
+        }
+        notifyListeners();
+      }
+    } else if (event.acao == 'DELETE') {
+      final id = event.idParaDeletar;
+      if (id != null) {
+        _eventos.removeWhere((e) => e.id == id);
+        notifyListeners();
+      }
     }
   }
 }
