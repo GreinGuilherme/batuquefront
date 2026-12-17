@@ -38,6 +38,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
       );
 
@@ -70,6 +71,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
         body: jsonEncode(request.toJson()),
       );
@@ -101,6 +103,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
         body: jsonEncode(request.toJson()),
       );
@@ -131,6 +134,7 @@ class CalendarioProvider with ChangeNotifier {
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
+          'x-app-batuque': 'GiraSegura2026',
         },
       );
 
