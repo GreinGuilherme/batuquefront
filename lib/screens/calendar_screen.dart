@@ -15,7 +15,6 @@ class CalendarScreen extends StatefulWidget {
 
 class _CalendarScreenState extends State<CalendarScreen> {
   DateTime _mesAtual = DateTime.now();
-  CalendarioResponse? _eventoSelecionado;
 
   @override
   void initState() {
@@ -40,7 +39,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _proximoMes() {
     setState(() {
       _mesAtual = DateTime(_mesAtual.year, _mesAtual.month + 1, 1);
-      _eventoSelecionado = null;
     });
     _carregarEventos();
   }
@@ -48,7 +46,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _mesAnterior() {
     setState(() {
       _mesAtual = DateTime(_mesAtual.year, _mesAtual.month - 1, 1);
-      _eventoSelecionado = null;
     });
     _carregarEventos();
   }
@@ -92,6 +89,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ),
                       TextFormField(
                         controller: descricaoController,
+                        maxLines: null, // Permite infinitas linhas, quebrando com enter
+                        minLines: 3,
+                        keyboardType: TextInputType.multiline,
                         decoration: const InputDecoration(
                           labelText: 'Descrição',
                         ),
@@ -188,9 +188,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         if (mounted) {
                           if (sucesso) {
                             Navigator.pop(context); // Fechar o dialog de edição
-                            setState(() {
-                              _eventoSelecionado = null; // Limpar a seleção na tela principal
-                            });
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('Evento excluído com sucesso!')),
                             );
@@ -254,9 +251,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       if (mounted) {
                         if (sucesso) {
                           Navigator.pop(context);
-                          setState(() {
-                            _eventoSelecionado = null; // Atualizar a tela
-                          });
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(eventoEdicao != null ? 'Evento atualizado com sucesso!' : 'Evento cadastrado com sucesso!'),
@@ -286,21 +280,118 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  List<DateTime?> _gerarDiasDoMes() {
-    List<DateTime?> dias = [];
+  void _mostrarDetalhesEvento(CalendarioResponse evento) {
+    String tipo = evento.tipoEventoCalendario;
+    String tipoFormatado = tipo.isNotEmpty 
+        ? '${tipo[0].toUpperCase()}${tipo.substring(1).toLowerCase()}'
+        : tipo;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          titlePadding: const EdgeInsets.only(left: 24, top: 24, right: 16, bottom: 8),
+          title: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  tipoFormatado,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+              Consumer<AuthProvider>(
+                builder: (context, auth, _) {
+                  if (auth.userRole == 'ADM') {
+                    return IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      icon: const Icon(Icons.edit, size: 20),
+                      onPressed: () {
+                        Navigator.pop(context); // Fechar dialog de visualização
+                        _mostrarDialogCadastrarEvento(evento); // Abrir edição
+                      },
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  evento.nomeEvento,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  "Descrição:",
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.yellowAccent, width: 1.0),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
+                        ? evento.descricao! 
+                        : "Não há descrição.",
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: (evento.descricao != null && evento.descricao!.trim().isNotEmpty) 
+                          ? null 
+                          : Colors.grey,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<DateTime> _gerarDiasDoMes() {
+    List<DateTime> dias = [];
     DateTime primeiroDia = DateTime(_mesAtual.year, _mesAtual.month, 1);
     int primeiroDiaSemana = primeiroDia.weekday;
 
     // Ajuste para semana começar no Domingo (Dart: Seg=1, Dom=7)
     int espacosVazios = primeiroDiaSemana == 7 ? 0 : primeiroDiaSemana;
-    for (int i = 0; i < espacosVazios; i++) {
-      dias.add(null); // Dias em branco no início da grade
+    
+    // Dias do mês anterior
+    for (int i = espacosVazios; i > 0; i--) {
+      dias.add(DateTime(_mesAtual.year, _mesAtual.month, 1 - i));
     }
 
+    // Dias do mês atual
     int totalDias = DateTime(_mesAtual.year, _mesAtual.month + 1, 0).day;
     for (int i = 1; i <= totalDias; i++) {
       dias.add(DateTime(_mesAtual.year, _mesAtual.month, i));
     }
+    
+    // Dias do próximo mês para fechar a última semana
+    int diasRestantes = (7 - (dias.length % 7)) % 7;
+    for (int i = 1; i <= diasRestantes; i++) {
+      dias.add(DateTime(_mesAtual.year, _mesAtual.month + 1, i));
+    }
+    
     return dias;
   }
 
@@ -321,7 +412,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    List<DateTime?> dias = _gerarDiasDoMes();
+    List<DateTime> dias = _gerarDiasDoMes();
     List<String> diasDaSemana = [
       'Dom',
       'Seg',
@@ -335,6 +426,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final calendarioProvider = context.watch<CalendarioProvider>();
     final eventosDoMes = calendarioProvider.eventos;
 
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final cellColor = isDarkMode ? Theme.of(context).cardColor : Colors.white;
+    final textColor = isDarkMode ? Colors.white : Colors.black87;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("Calendário"),
@@ -347,7 +442,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     Icons.add,
                     size: 32,
                   ),
-                  onPressed: _mostrarDialogCadastrarEvento,
+                  onPressed: () => _mostrarDialogCadastrarEvento(),
                 );
               }
               return const SizedBox.shrink();
@@ -367,7 +462,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_left),
+                  icon: const Icon(Icons.chevron_left, size: 32),
                   onPressed: _mesAnterior,
                 ),
                 DropdownButtonHideUnderline(
@@ -381,7 +476,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         child: Text(
                           _mesesPtBr[index],
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -391,14 +486,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       if (novoMes != null) {
                         setState(() {
                           _mesAtual = DateTime(_mesAtual.year, novoMes, 1);
-                          _eventoSelecionado = null;
                         });
                         _carregarEventos();
                       }
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 DropdownButtonHideUnderline(
                   child: DropdownButton<int>(
                     value: _mesAtual.year,
@@ -410,7 +504,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         child: Text(
                           "${2000 + index}",
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -420,7 +514,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       if (novoAno != null) {
                         setState(() {
                           _mesAtual = DateTime(novoAno, _mesAtual.month, 1);
-                          _eventoSelecionado = null;
                         });
                         _carregarEventos();
                       }
@@ -428,7 +521,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.chevron_right),
+                  icon: const Icon(Icons.chevron_right, size: 32),
                   onPressed: _proximoMes,
                 ),
               ],
@@ -437,7 +530,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
           // DIAS DA SEMANA
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0),
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: diasDaSemana
@@ -446,7 +539,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       child: Center(
                         child: Text(
                           d,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ),
@@ -455,181 +551,169 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           ),
 
-          // GRADE DO CALENDÁRIO (As caixas de cada dia)
+          // GRADE DO CALENDÁRIO (Estilo Google Calendar)
           Expanded(
-            flex: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  _carregarEventos();
-                },
-                child: GridView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    childAspectRatio: 0.6, // Deixa a caixa mais alta
-                    crossAxisSpacing: 2,
-                    mainAxisSpacing: 2,
-                  ),
-                  itemCount: dias.length,
-                  itemBuilder: (context, index) {
-                    DateTime? dia = dias[index];
-                    if (dia == null) {
-                      return Container(
-                        color: Theme.of(context).disabledColor.withOpacity(0.1),
-                      );
-                    }
+            child: RefreshIndicator(
+              onRefresh: () async {
+                _carregarEventos();
+              },
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  int rowCount = dias.length ~/ 7;
+                  
+                  // As margens do container são: left 8, right 8, top 4, bottom 8.
+                  // Total horizontal = 16, Total vertical = 12.
+                  // Borda do container = 1 de cada lado (total 2).
+                  double availableWidth = constraints.maxWidth - 18;
+                  double availableHeight = constraints.maxHeight - 14;
+                  
+                  // Espaçamento da grade
+                  double totalCrossSpacing = 6 * 1.0;
+                  double totalMainSpacing = (rowCount - 1) * 1.0;
+                  
+                  double cellWidth = (availableWidth - totalCrossSpacing) / 7;
+                  double cellHeight = (availableHeight - totalMainSpacing) / rowCount;
+                  
+                  // Garante uma altura mínima para não quebrar o layout em telas muito pequenas
+                  if (cellHeight < 60) {
+                    cellHeight = 60;
+                  }
+                  
+                  double aspectRatio = cellWidth / cellHeight;
 
-                    // Puxa os eventos do provedor ao invés da lista mock
-                    List<CalendarioResponse> eventosDoDia = eventosDoMes
-                        .where(
-                          (e) =>
-                              e.dataEvento.year == dia.year &&
-                              e.dataEvento.month == dia.month &&
-                              e.dataEvento.day == dia.day,
-                        )
-                        .toList();
-
-                    return Container(
+                  return SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: Container(
+                      margin: const EdgeInsets.only(left: 8.0, right: 8.0, bottom: 8.0, top: 4.0),
                       decoration: BoxDecoration(
+                        color: Theme.of(context).dividerColor.withOpacity(0.4), // Cor das linhas da grade
+                        borderRadius: BorderRadius.circular(12), // Bordas externas arredondadas
                         border: Border.all(
-                          color: Theme.of(context).dividerColor,
+                          color: Theme.of(context).dividerColor.withOpacity(0.4),
+                          width: 1, // Espessura da borda externa
                         ),
-                        color: Theme.of(context).cardColor,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(2.0),
-                            child: Text(
-                              "${dia.day}",
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(11), // Mantém a grade interna contida na borda arredondada
+                        child: GridView.builder(
+                          padding: EdgeInsets.zero, // Remove o padding padrão para igualar a borda inferior
+                          shrinkWrap: true, // Permite que a altura acabe na exata última linha
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            childAspectRatio: aspectRatio, // Proporção calculada para preencher a tela
+                            crossAxisSpacing: 1, // Espaço de 1px entre caixas cria a borda interna da grade
+                            mainAxisSpacing: 1,
                           ),
-                          Expanded(
-                            child: eventosDoDia.isEmpty
-                                ? const SizedBox() // Se não tiver evento, deixa a caixa vazia
-                                : ListView.builder(
-                                    padding: EdgeInsets.zero, // Remove o padding padrão da ListView
-                                    itemCount: eventosDoDia.length,
-                                    itemBuilder: (context, i) {
-                                      final evento = eventosDoDia[i];
-                                      return InkWell(
-                                        onTap: () => setState(
-                                          () => _eventoSelecionado = evento,
-                                        ),
-                                        child: Container(
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 2,
-                                            vertical: 1,
-                                          ),
-                                          padding: const EdgeInsets.all(2),
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .primaryColor
-                                                .withOpacity(0.2),
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            evento.nomeEvento,
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
+                      itemCount: dias.length,
+                      itemBuilder: (context, index) {
+                        DateTime dia = dias[index];
+                        bool isMesAtual = dia.month == _mesAtual.month;
+                        
+                        // Puxa os eventos do provedor
+                        List<CalendarioResponse> eventosDoDia = eventosDoMes
+                            .where(
+                              (e) =>
+                                  e.dataEvento.year == dia.year &&
+                                  e.dataEvento.month == dia.month &&
+                                  e.dataEvento.day == dia.day,
+                            )
+                            .toList();
 
-          // CAIXA DE ANOTAÇÕES DO EVENTO (Abaixo do calendário)
-          if (_eventoSelecionado != null)
-            Expanded(
-              flex: 1,
-              child: Container(
-                width: double.infinity,
-                margin: const EdgeInsets.all(16),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Theme.of(context).primaryColor.withOpacity(0.3),
+                        final isHoje = dia.year == DateTime.now().year &&
+                            dia.month == DateTime.now().month &&
+                            dia.day == DateTime.now().day;
+
+                        // Cor do texto
+                        Color? diaTextColor;
+                        if (isHoje) {
+                          diaTextColor = Theme.of(context).colorScheme.onPrimary;
+                        } else if (isMesAtual) {
+                          diaTextColor = textColor;
+                        } else {
+                          diaTextColor = textColor.withOpacity(0.35); // Dias de outros meses mais "apagados"
+                        }
+
+                        return Container(
+                          color: isMesAtual ? cellColor : cellColor.withOpacity(0.85), // Fundo levemente mais escuro pra dias de outro mês
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              const SizedBox(height: 4),
+                              // Número do Dia (Circular se for hoje)
+                              Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: isHoje 
+                                      ? Theme.of(context).colorScheme.primary 
+                                      : Colors.transparent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    "${dia.day}",
+                                    style: TextStyle(
+                                      fontWeight: isHoje ? FontWeight.bold : FontWeight.w500,
+                                      fontSize: 14,
+                                      color: diaTextColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              // Lista de Eventos no dia
+                              Expanded(
+                                child: eventosDoDia.isEmpty
+                                    ? const SizedBox()
+                                    : ListView.builder(
+                                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+                                        itemCount: eventosDoDia.length,
+                                        itemBuilder: (context, i) {
+                                          final evento = eventosDoDia[i];
+                                          
+                                          // Usa a cor "Bright Gold" (mesmo tom do título da AppBar)
+                                          final eventColor = Theme.of(context).appBarTheme.titleTextStyle?.color ?? Colors.amber;
+                                          
+                                          return InkWell(
+                                            onTap: () => _mostrarDetalhesEvento(evento),
+                                            child: Container(
+                                              margin: const EdgeInsets.only(bottom: 2),
+                                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: eventColor,
+                                                borderRadius: BorderRadius.circular(4), // Bordas mais sutis (estilo etiqueta Google)
+                                              ),
+                                              child: Text(
+                                                evento.nomeEvento,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.black87, // Cor escura fixa pra contrastar com o brilho
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.start,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _eventoSelecionado!.nomeEvento,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Consumer<AuthProvider>(
-                          builder: (context, auth, _) {
-                            if (auth.userRole == 'ADM') {
-                              return IconButton(
-                                icon: const Icon(Icons.edit),
-                                onPressed: () => _mostrarDialogCadastrarEvento(_eventoSelecionado),
-                              );
-                            }
-                            return const SizedBox.shrink();
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () {
-                            setState(() {
-                              _eventoSelecionado = null;
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      "Tipo: ${_eventoSelecionado!.tipoEventoCalendario}",
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Text(
-                          _eventoSelecionado!.descricao ?? "Sem anotações.",
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
+              );
+            },
+          ),
+        ),
       ),
-    );
-  }
+    ],
+  ),
+);
+}
 }
