@@ -127,7 +127,7 @@ class CalendarioProvider with ChangeNotifier {
 
     try {
       final response = await http.delete(
-        Uri.parse('$baseUrl/deletar/$id'),
+        Uri.parse('${ApiConfig.baseUrl}/calendario/deletar/$id'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
