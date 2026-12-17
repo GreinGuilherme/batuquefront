@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
+
 import 'package:flutter/foundation.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
+
 import '../models/sync_event.dart';
 import '../providers/entidades_provider.dart';
 import '../providers/pontos_provider.dart';
 import '../providers/playlists_provider.dart';
 import '../providers/giras_provider.dart';
+import '../providers/calendario_provider.dart';
 
 class StompService {
   static StompClient? _stompClient;
@@ -23,6 +26,7 @@ class StompService {
     required PontosProvider pontosProvider,
     required PlaylistsProvider playlistsProvider,
     GirasProvider? girasProvider,
+    CalendarioProvider? calendarioProvider,
     String? token, // Opcional caso use autenticação no handshake
   }) {
     if (_stompClient != null) {
@@ -30,7 +34,9 @@ class StompService {
       return;
     }
 
-    _log('🔌 Conectando ao WebSocket STOMP em wss://batuque.duckdns.org/ws ...');
+    _log(
+      '🔌 Conectando ao WebSocket STOMP em wss://batuque.duckdns.org/ws ...',
+    );
 
     _stompClient = StompClient(
       config: StompConfig(
@@ -47,10 +53,14 @@ class StompService {
                 try {
                   final json = jsonDecode(frame.body!);
                   final event = SyncEvent.fromJson(json);
-                  _log('🔄 SyncEvent Entidade: acao="${event.acao}", dados=${event.dados}');
+                  _log(
+                    '🔄 SyncEvent Entidade: acao="${event.acao}", dados=${event.dados}',
+                  );
                   entidadesProvider.sincronizar(event);
                 } catch (e, stack) {
-                  _log('❌ Erro ao decodificar SyncEvent de Entidade: $e\n$stack');
+                  _log(
+                    '❌ Erro ao decodificar SyncEvent de Entidade: $e\n$stack',
+                  );
                 }
               }
             },
@@ -65,7 +75,9 @@ class StompService {
                 try {
                   final json = jsonDecode(frame.body!);
                   final event = SyncEvent.fromJson(json);
-                  _log('🔄 SyncEvent Ponto: acao="${event.acao}", dados=${event.dados}');
+                  _log(
+                    '🔄 SyncEvent Ponto: acao="${event.acao}", dados=${event.dados}',
+                  );
                   pontosProvider.sincronizar(event);
                 } catch (e, stack) {
                   _log('❌ Erro ao decodificar SyncEvent de Ponto: $e\n$stack');
@@ -83,10 +95,14 @@ class StompService {
                 try {
                   final json = jsonDecode(frame.body!);
                   final event = SyncEvent.fromJson(json);
-                  _log('🔄 SyncEvent Playlist: acao="${event.acao}", dados=${event.dados}');
+                  _log(
+                    '🔄 SyncEvent Playlist: acao="${event.acao}", dados=${event.dados}',
+                  );
                   playlistsProvider.sincronizar(event);
                 } catch (e, stack) {
-                  _log('❌ Erro ao decodificar SyncEvent de Playlist: $e\n$stack');
+                  _log(
+                    '❌ Erro ao decodificar SyncEvent de Playlist: $e\n$stack',
+                  );
                 }
               }
             },
@@ -102,10 +118,38 @@ class StompService {
                   try {
                     final json = jsonDecode(frame.body!);
                     final event = SyncEvent.fromJson(json);
-                    _log('🔄 SyncEvent Gira: acao="${event.acao}", dados=${event.dados}');
+                    _log(
+                      '🔄 SyncEvent Gira: acao="${event.acao}", dados=${event.dados}',
+                    );
                     girasProvider.sincronizar(event);
                   } catch (e, stack) {
                     _log('❌ Erro ao decodificar SyncEvent de Gira: $e\n$stack');
+                  }
+                }
+              },
+            );
+          }
+
+          // Inscreve no tópico de Calendário
+          if (calendarioProvider != null) {
+            _stompClient?.subscribe(
+              destination: '/topic/calendario',
+              callback: (StompFrame frame) {
+                _log(
+                  '📥 [STOMP /topic/calendario] JSON Recebido:\n${frame.body}',
+                );
+                if (frame.body != null) {
+                  try {
+                    final json = jsonDecode(frame.body!);
+                    final event = SyncEvent.fromJson(json);
+                    _log(
+                      '🔄 SyncEvent Calendario: acao="${event.acao}", dados=${event.dados}',
+                    );
+                    calendarioProvider.sincronizar(event);
+                  } catch (e, stack) {
+                    _log(
+                      '❌ Erro ao decodificar SyncEvent de Calendario: $e\n$stack',
+                    );
                   }
                 }
               },
@@ -116,7 +160,8 @@ class StompService {
           _log('🛑 STOMP Desconectado.');
         },
         onWebSocketError: (dynamic error) => _log('❌ Erro WS: $error'),
-        onStompError: (StompFrame frame) => _log('❌ Erro STOMP Frame: ${frame.body}'),
+        onStompError: (StompFrame frame) =>
+            _log('❌ Erro STOMP Frame: ${frame.body}'),
         // Funciona perfeitamente no Android/iOS (Conexão nativa)
         webSocketConnectHeaders: {
           'X-App-Batuque': 'GiraSegura2026',
@@ -125,7 +170,8 @@ class StompService {
         // Como navegadores bloqueiam headers customizados no WebSocket HTTP,
         // enviamos os mesmos dados como Headers do STOMP (que a Web permite!)
         stompConnectHeaders: {
-          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+          if (token != null && token.isNotEmpty)
+            'Authorization': 'Bearer $token',
           'X-App-Batuque': 'GiraSegura2026',
           'User-Agent': 'BatuqueFlutterApp/1.0 (Web; STOMP)',
         },

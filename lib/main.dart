@@ -7,10 +7,15 @@ import 'providers/playlists_provider.dart';
 import 'providers/giras_provider.dart';
 import 'providers/audio_player_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/calendario_provider.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 
-void main() {
+import 'package:intl/date_symbol_data_local.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('pt_BR', null);
   runApp(const BatuqueApp());
 }
 
@@ -28,6 +33,7 @@ class BatuqueApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => PlaylistsProvider()),
         ChangeNotifierProvider(create: (_) => GirasProvider()),
         ChangeNotifierProvider(create: (_) => AudioPlayerProvider()),
+        ChangeNotifierProvider(create: (_) => CalendarioProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
