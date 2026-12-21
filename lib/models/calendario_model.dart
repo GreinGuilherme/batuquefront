@@ -19,7 +19,7 @@ class CalendarioRequest {
     return {
       'nomeEvento': nomeEvento,
       'descricao': descricao,
-      'dataEvento': "${dataEvento.year.toString().padLeft(4, '0')}-${dataEvento.month.toString().padLeft(2, '0')}-${dataEvento.day.toString().padLeft(2, '0')}", 
+      'dataEvento': dataEvento.toIso8601String(), 
       'tipoEventoCalendario': tipoEventoCalendario,
       'eventoRecorrenteAnual': eventoRecorrenteAnual,
       'dataCriacao': dataCriacao.toIso8601String(),

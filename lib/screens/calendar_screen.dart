@@ -64,7 +64,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _mostrarDialogCadastrarEvento([CalendarioResponse? eventoEdicao]) {
     final nomeController = TextEditingController(text: eventoEdicao?.nomeEvento ?? '');
     final descricaoController = TextEditingController(text: eventoEdicao?.descricao ?? '');
-    DateTime dataSelecionada = eventoEdicao?.dataEvento ?? _mesAtual;
+    DateTime agora = DateTime.now();
+    DateTime dataSelecionada = eventoEdicao?.dataEvento ?? 
+        DateTime(_mesAtual.year, _mesAtual.month, _mesAtual.month == agora.month ? agora.day : 1, agora.hour, agora.minute);
     String tipoSelecionado = eventoEdicao?.tipoEventoCalendario ?? 'AVISO';
     bool recorrente = eventoEdicao?.eventoRecorrenteAnual ?? false;
 
@@ -183,7 +185,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Data: ${DateFormat('dd/MM/yyyy').format(dataSelecionada)}',
+                                  'Data e Hora: ${DateFormat('dd/MM/yyyy HH:mm').format(dataSelecionada)}',
                                   style: const TextStyle(fontSize: 16),
                                 ),
                               ),
@@ -196,7 +198,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                     lastDate: DateTime(2100),
                                   );
                                   if (d != null) {
-                                    setStateDialog(() => dataSelecionada = d);
+                                    if (context.mounted) {
+                                      final t = await showTimePicker(
+                                        context: context,
+                                        initialTime: TimeOfDay.fromDateTime(dataSelecionada),
+                                      );
+                                      if (t != null) {
+                                        setStateDialog(() => dataSelecionada = DateTime(
+                                          d.year,
+                                          d.month,
+                                          d.day,
+                                          t.hour,
+                                          t.minute,
+                                        ));
+                                      }
+                                    }
                                   }
                                 },
                                 child: const Text('Alterar'),
@@ -442,7 +458,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         const Icon(Icons.calendar_today, color: Colors.grey),
                         const SizedBox(width: 12),
                         Text(
-                          DateFormat('dd \'de\' MMMM \'de\' yyyy', 'pt_BR').format(evento.dataEvento),
+                          DateFormat('dd \'de\' MMMM \'de\' yyyy \'às\' HH:mm', 'pt_BR').format(evento.dataEvento),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                         ),
                       ],
