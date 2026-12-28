@@ -20,7 +20,7 @@ class CalendarioProvider with ChangeNotifier {
   String get baseUrl => '${ApiConfig.baseUrl}/calendario';
 
   Future<void> fetchEventos(
-    String token, {
+    String? token, {
     required int ano,
     required int mes,
   }) async {
@@ -33,13 +33,18 @@ class CalendarioProvider with ChangeNotifier {
       final anoFormatado = ano.toString();
       final String url = '$baseUrl/buscar/$mesFormatado/$anoFormatado';
 
+      final headers = {
+        'Content-Type': 'application/json',
+        'x-app-batuque': 'GiraSegura2026',
+      };
+
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
       final response = await http.get(
         Uri.parse(url),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-          'x-app-batuque': 'GiraSegura2026',
-        },
+        headers: headers,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
