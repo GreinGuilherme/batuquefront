@@ -38,13 +38,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _carregarEventos() {
     if (!mounted) return;
     final token = context.read<AuthProvider>().token;
-    if (token != null) {
-      context.read<CalendarioProvider>().fetchEventos(
-        token,
-        ano: _mesAtual.year,
-        mes: _mesAtual.month,
-      );
-    }
+    context.read<CalendarioProvider>().fetchEventos(
+      token,
+      ano: _mesAtual.year,
+      mes: _mesAtual.month,
+    );
   }
 
   void _proximoMes() {
