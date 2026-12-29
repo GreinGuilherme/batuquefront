@@ -517,7 +517,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
 
     // Dias do mês atual
-    int totalDias = DateTime(_mesAtual.year, _mesAtual.month + 1, 0).day;
+    int totalDias = DateTime.utc(_mesAtual.year, _mesAtual.month + 1, 0).day;
     for (int i = 1; i <= totalDias; i++) {
       dias.add(DateTime(_mesAtual.year, _mesAtual.month, i));
     }
@@ -749,10 +749,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         // Puxa os eventos do provedor
                         List<CalendarioResponse> eventosDoDia = eventosDoMes
                             .where(
-                              (e) =>
-                                  e.dataEvento.year == dia.year &&
-                                  e.dataEvento.month == dia.month &&
-                                  e.dataEvento.day == dia.day,
+                              (e) {
+                                bool mesmoDiaEMes = e.dataEvento.month == dia.month && e.dataEvento.day == dia.day;
+                                if (e.eventoRecorrenteAnual == true) {
+                                  return mesmoDiaEMes;
+                                }
+                                return e.dataEvento.year == dia.year && mesmoDiaEMes;
+                              }
                             )
                             .toList();
 

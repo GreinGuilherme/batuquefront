@@ -16,18 +16,19 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      # 1. Instalar e configurar o Flutter compatível com seu SDK (^3.13.3 / Flutter 3.41+)
+      # 1. Instalar e configurar o Flutter
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
 
-      # 2. Baixar dependências e compilar o Flutter Web
+      # 2. Build limpo sem Service Worker (evita cache preso no navegador)
       - name: Build Flutter Web
         run: |
+          flutter clean
           flutter pub get
-          flutter build web --release
+          flutter build web --release --pwa-strategy=none
 
       # 3. Configurar QEMU e Buildx para Multi-Arch (PC amd64 + Oracle OCI arm64)
       - name: Set up QEMU
@@ -50,32 +51,52 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
+          no-cache: true
           tags: |
             ${{ secrets.DOCKER_USERNAME }}/batuque-web:latest
             ${{ secrets.DOCKER_USERNAME }}/batuque-web:${{ github.sha }}
 
-      # 6. Deploy Automático na VPS Oracle OCI
+      # 6. Deploy Automático na VPS Oracle OCI usando a imagem exata deste build
       - name: Deploy to Oracle OCI VPS
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          IMAGE_TAG: ${{ secrets.DOCKER_USERNAME }}/batuque-web:${{ github.sha }}
+          IMAGE_REPO: ${{ secrets.DOCKER_USERNAME }}/batuque-web
         with:
           host: 136.248.110.77
           username: ubuntu
           key: ${{ secrets.VPS_SSH_KEY }}
           port: 22
+          envs: IMAGE_TAG,IMAGE_REPO
           script: |
+            set -euo pipefail
+
             cd ~/batuqueapp
             mkdir -p ~/batuqueapp/web-content
-            
-            # Baixa a nova imagem do front
-            docker compose pull batuque-web || docker pull ${{ secrets.DOCKER_USERNAME }}/batuque-web:latest
-            
-            # Opcional: Extrai os arquivos compilados direto para ~/batuqueapp/web-content
-            # Assim o próprio container nginx-proxy pode servir os arquivos sem precisar de outro proxy!
-            docker create --name temp-web ${{ secrets.DOCKER_USERNAME }}/batuque-web:latest
-            rm -rf ~/batuqueapp/web-content/*
+
+            echo "==> Baixando imagem exata: $IMAGE_TAG"
+            docker pull "$IMAGE_TAG"
+
+            echo "==> Extraindo arquivos novos para ~/batuqueapp/web-content"
+            docker rm -f temp-web 2>/dev/null || true
+            docker create --name temp-web "$IMAGE_TAG"
+
+            # Limpa 100% da pasta (inclusive arquivos ocultos como .last_build_id)
+            rm -rf ~/batuqueapp/web-content/* ~/batuqueapp/web-content/.[!.]*
+
             docker cp temp-web:/usr/share/nginx/html/. ~/batuqueapp/web-content/
-            docker rm temp-web
-            
-            # Atualiza os containers em execução
+            docker rm -f temp-web
+
+            # Garante permissão de leitura para o Nginx (evita 403 Forbidden)
+            chmod -R a+rX ~/batuqueapp/web-content
+
+            echo "==> Recarregando Nginx"
             docker compose up -d
+            docker compose exec -T nginx nginx -s reload || docker compose restart nginx
+
+            echo "==> Limpando imagens antigas do batuque-web"
+            docker images "$IMAGE_REPO" --format "{{.Repository}}:{{.Tag}}" | grep -v "$IMAGE_TAG" | xargs -r docker rmi -f || true
             docker image prune -f
+
+            echo "==> Deploy concluído com sucesso! Arquivos atuais:"
+            ls -la ~/batuqueapp/web-content/index.html

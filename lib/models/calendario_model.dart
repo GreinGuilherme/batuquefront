@@ -49,7 +49,7 @@ class CalendarioResponse {
       id: json['id'],
       nomeEvento: json['nomeEvento'],
       descricao: json['descricao'],
-      dataEvento: DateTime.parse(json['dataEvento']),
+      dataEvento: DateTime.parse(json['dataEvento']).toLocal(),
       tipoEventoCalendario: json['tipoEventoCalendario'],
       eventoRecorrenteAnual: json['eventoRecorrenteAnual'],
     );
