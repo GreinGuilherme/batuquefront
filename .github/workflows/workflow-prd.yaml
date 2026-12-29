@@ -1,10 +1,6 @@
 name: batuque-web-pipeline
 
 on:
-  push:
-    branches:
-      - main
-      - feature/desenvolvimento
   pull_request:
     branches:
       - main
